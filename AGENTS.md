@@ -4,12 +4,14 @@
 
 ## 먼저 읽을 것
 
-1. [docs/sdd/constitution.md](docs/sdd/constitution.md) — 바뀌지 않는 원칙 (user + hard)
-2. [docs/sdd/working-agreement.md](docs/sdd/working-agreement.md) — 사용자와 함께 일하는 방식 (아래 "작업 약속"이 그 복사본)
-3. [docs/sdd/spec.md](docs/sdd/spec.md) — 무엇을, 왜. 완료 조건(Given/When/Then)
-4. [docs/sdd/plan.md](docs/sdd/plan.md) — 어떻게. 항목마다 출처 표시. 7절 빌드·배포·운영, 8절 할 일(TODO)
-5. [docs/sdd/verification.md](docs/sdd/verification.md) — 검증 방법. 매번 돌릴 명령, spec 시나리오(AC 번호) 추적표, 실기 확인 양식
-6. [docs/sdd/decisions.md](docs/sdd/decisions.md) — 결정 기록. 작업과 관련된 D-번호의 출처·강도를 확인한다
+명세와 결정 기록은 비공개 레포 `colaH16/sdd`의 `projects/tile-launcher`에 있고 `docs/sdd`로 연결해 쓴다. `docs/sdd`가 없으면 추측해서 개발하지 말고 사용자에게 연결을 요청한다.
+
+1. `docs/sdd/constitution.md` — 바뀌지 않는 원칙 (user + hard)
+2. `docs/sdd/working-agreement.md` — 사용자와 함께 일하는 방식 (아래 "작업 약속"이 그 복사본)
+3. `docs/sdd/spec.md` — 무엇을, 왜. 완료 조건(Given/When/Then)
+4. `docs/sdd/plan.md` — 어떻게. 항목마다 출처 표시. 7절 빌드·배포·운영, 8절 할 일(TODO)
+5. `docs/sdd/verification.md` — 검증 방법. 매번 돌릴 명령, spec 시나리오(AC 번호) 추적표, 실기 확인 양식
+6. `docs/sdd/decisions.md` — 결정 기록. 작업과 관련된 D-번호의 출처·강도를 확인한다
 
 ## 작업 약속
 
