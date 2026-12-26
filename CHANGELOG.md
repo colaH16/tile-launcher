@@ -1,4 +1,8 @@
-## 현재 배포 · 2.3.1(87) 정식 공개 완료 (2026-11-16)
+## 현재 배포 · 2.3.2(88) 정식 공개 완료 (2026-12-26)
+
+사용자가 Safari 핵심 동작을 실기로 확인하고 배포를 지시한 뒤, 시험한 서명 앱을 그대로 공증해 [GitHub v2.3.2](https://github.com/colaH16/tile-launcher/releases/tag/v2.3.2)(Latest, 태그 → 소스 `0ff1940`)로 공개했다. 정식 `tile-launcher`와 `tile-launcher@dev` cask는 모두 이 릴리스의 ZIP 자산(ID 946553793, SHA256 `e8fee2fe…3d1f269`)을 가리킨다(tap main `3cad08a`). 공개 자산의 익명 재다운로드 해시·서명·티켓·Gatekeeper, 두 cask의 audit·style·fetch를 통과했다. 미공증 88을 이미 설치한 @dev 사용자는 버전이 같으므로 `brew reinstall --cask colah16/tap/tile-launcher@dev`가 필요하다. 다음 버전의 직전 공개 기준은 v2.3.2다. 확인 범위와 한계는 [2.3.2 배포 기록](docs/reviews/2.3.2-release.md)을 따른다.
+
+## 이전 배포 · 2.3.1(87) 정식 공개 완료 (2026-11-16)
 
 사용자 실기 8항목 통과 뒤 사용자 지시로 같은 87 공증본을 [GitHub v2.3.1](https://github.com/colaH16/tile-launcher/releases/tag/v2.3.1)(Latest, 태그 → 소스 `9b2f4f5`)로 공개했다. 정식 `tile-launcher`와 `tile-launcher@dev` cask는 모두 이 릴리스의 ZIP 자산(ID 754967910, SHA256 `44422ce6…d217378`)을 가리킨다(tap main `554e272`). 공개 자산 익명 재다운로드 해시·티켓·Gatekeeper, 두 cask의 strict online audit·style·fetch를 통과했다. 다음 버전의 직전 공개 기준은 v2.3.1이다.
 
@@ -10,14 +14,15 @@ Claude 최종 검수·Developer ID/CloudKit 서명·Apple 공증을 마치고 [G
 
 # Tile Launcher 버전 이력
 
-## 2.3.2 · 다른 데스크탑에 있는 등록 앱 창으로 전환 (88 예정, 검증 전)
+## 2.3.2 · 다른 데스크탑에 있는 등록 앱 창으로 전환 (88 정식 공개 완료)
 
 - 등록 앱의 창이 다른 데스크탑에만 있으면 클릭과 ⌥+숫자 모두 그 창으로 전환한다(D-093, AC-023). 창이 여럿이면 AXMain → AXFocused → 실제 사용 기록 순으로 고르고, 근거가 없으면 고르지 않는다(D-094, AC-026).
 - 현재 데스크탑에 창이 있거나, 창 없음·최소화·숨김·권한 없음·상태 불명이면 기존 앱 열기를 한 번만 한다(AC-024, AC-025). 접근성 정보 없이 WindowServer 기록만 있는 창으로는 전환하지 않는다.
 - 전환을 시작한 뒤에는 실패해도 앱을 다시 열지 않고 최소화도 풀지 않는다(AC-027). 새 선택이나 대상 앱 종료는 전환을 취소하고 Option 해제는 취소하지 않는다(AC-028).
 - 취소 시점을 작업 큐가 아니라 누르는 순간으로 옮겼다. 그래서 최근 창·메뉴의 이전 전환도 다른 항목을 고르면 멈춘다. 폴더 안 앱과 최근 앱의 열기, 최근 창의 최소화 복원은 그대로다.
 - 추가한 검사: `RegisteredAppSwitchTests`, Debug `--check-option-hold-anchor`의 등록 앱 경로 검사.
-- 상태: 이 항목을 쓴 시점에 테스트·빌드·서명·실기는 실행하지 않았다. 공개 노트 범위는 v2.3.1 → v2.3.2.
+- 검증: Swift 381개·Python 30개, Debug `--check-option-hold-anchor` 통과. 사용자 실기는 Option을 누른 채 등록된 Safari를 클릭해 다른 데스크탑의 기존 창으로 전환되는 것만 확인했다. ⌥+숫자, 오버레이 유지, 다른 앱, 전체 화면, 최소화는 실기 미확인이다.
+- 2026-12-26 정식 공개: 소스 `0ff1940`, Apple 공증 Accepted. 공개 노트 범위는 v2.3.1 → v2.3.2. 자세한 기록은 [2.3.2 배포 기록](docs/reviews/2.3.2-release.md). 태그 `v2.3.2` 안의 이 항목은 배포 전 문구("88 예정, 검증 전")이며, 공개 뒤 문서 커밋에서 고쳤다.
 
 ## 2.3.1 · Option 유지·고정 상태의 실행/닫힘 규칙 (87 정식 공개 완료)
 

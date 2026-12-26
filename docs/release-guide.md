@@ -1,4 +1,8 @@
-## 현재 배포 · 2.3.1(87) 정식 공개 완료 (2026-11-16)
+## 현재 배포 · 2.3.2(88) 정식 공개 완료 (2026-12-26)
+
+사용자가 Safari 핵심 동작을 실기로 확인하고 배포를 지시한 뒤, 시험한 서명 앱을 그대로 공증해 [GitHub v2.3.2](https://github.com/colaH16/tile-launcher/releases/tag/v2.3.2)(Latest, 태그 → 소스 `0ff1940`)로 공개했다. 정식 `tile-launcher`와 `tile-launcher@dev` cask는 모두 이 릴리스의 ZIP 자산(ID 946553793, SHA256 `e8fee2fe…3d1f269`)을 가리킨다(tap main `3cad08a`). 공개 자산의 익명 재다운로드 해시·서명·티켓·Gatekeeper, 두 cask의 audit·style·fetch를 통과했다. 미공증 88을 이미 설치한 @dev 사용자는 버전이 같으므로 `brew reinstall --cask colah16/tap/tile-launcher@dev`가 필요하다. 다음 버전의 직전 공개 기준은 v2.3.2다. 확인 범위와 한계는 [2.3.2 배포 기록](reviews/2.3.2-release.md)을 따른다.
+
+## 이전 배포 · 2.3.1(87) 정식 공개 완료 (2026-11-16)
 
 사용자 실기 8항목 통과 뒤 사용자 지시로 같은 87 공증본을 [GitHub v2.3.1](https://github.com/colaH16/tile-launcher/releases/tag/v2.3.1)(Latest, 태그 → 소스 `9b2f4f5`)로 공개했다. 정식 `tile-launcher`와 `tile-launcher@dev` cask는 모두 이 릴리스의 ZIP 자산(ID 754967910, SHA256 `44422ce6…d217378`)을 가리킨다(tap main `554e272`). 공개 자산 익명 재다운로드 해시·티켓·Gatekeeper, 두 cask의 strict online audit·style·fetch를 통과했다. 다음 버전의 직전 공개 기준은 v2.3.1이다.
 
