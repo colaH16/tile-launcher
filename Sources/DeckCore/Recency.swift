@@ -17,6 +17,12 @@ public struct Recency<Key: Hashable> {
             return lhs == rhs ? $0.offset < $1.offset : lhs > rhs
         }.map(\.element)
     }
+    /// Only keys that were really touched, newest first. Unlike `sorted`, an
+    /// unobserved key gets no place from its enumeration order.
+    public func touched(_ keys: [Key]) -> [Key] {
+        Set(keys).compactMap { key in order[key].map { (key: key, clock: $0) } }
+            .sorted { $0.clock > $1.clock }.map(\.key)
+    }
 }
 
 /// Tracks only Option state and cancellation; never stores typed characters.

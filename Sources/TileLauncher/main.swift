@@ -30,7 +30,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let hold = HoldMonitor()
     let loginItem = LoginItemManager()
     let presentation = OverlayPresentation()
-    private let launches = ApplicationLaunchMonitor()
+    private var launches = ApplicationLaunchMonitor()
+    /// Platform work behind a registered app tile. Debug checks replace it.
+    private lazy var registeredApps = RegisteredAppPlatform(
+        process: { [weak self] url in self?.launches.registeredProcess(at: url) },
+        observe: { [weak self] process, ticket, reply in
+            self?.tracker.observeRegistered(process, ticket: ticket, reply: reply)
+        },
+        focus: { [weak self] process, id, ticket, completion in
+            self?.tracker.focusRegistered(process, window: id, ticket: ticket, completion: completion)
+        },
+        report: { [weak self] message in self?.error(message) })
     let menuCatalog = MenuCatalog()
     private let dockHandoff = DockHandoff()
     private let appSettingsMenu = ApplicationSettingsMenu()
@@ -712,6 +722,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// Whether the overlay stays is OverlayPresentation.closesAfterAction:
     /// Option held keeps it, pinned closes it, a windowless quit never closes.
     private func performImmediately(_ kind: OverlayAction, _ action: () -> Void) {
+        // Any new selection stops an unfinished window switch (AC-028). hide()
+        // and the Option release are not selections and leave it running.
+        tracker.selections.cancel()
         clearKeyboardFeedback()
         if kind == .quit {
             // Batch quit is an in-overlay action. Survive Option release and
@@ -1016,6 +1029,186 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         try release()
         print("AppDelegate numbers: ⌥+number runs at the press through selectNumber, held stays open, pinned and ⌥X close, release never reruns, quick reopen survives a run and a late Space notification, early feedback clear refreshes. Runs were intercepted; no app launched or window focused.")
     }
+    /// AC-023 AC-024 AC-025 AC-027 AC-028 — The production registered-app route
+    /// (select(pin:)/selectNumber → RegisteredAppSelection → ApplicationLaunchMonitor)
+    /// with a replaced platform. Callbacks are released by hand, so late results
+    /// do not depend on waiting. No app is read, opened or activated. Uses a
+    /// throwaway delegate: the replaced platform and monitor are not restored.
+    func verifyRegisteredAppRoutingForPreview(content: OverlayContent) throws {
+        func check(_ condition: Bool, _ message: String) throws {
+            if !condition { throw NSError(domain: "TileLauncher.RegisteredApp", code: 110,
+                                          userInfo: [NSLocalizedDescriptionKey: message]) }
+        }
+        func flags(_ modifiers: NSEvent.ModifierFlags, _ time: TimeInterval) throws -> NSEvent {
+            guard let event = NSEvent.keyEvent(with: .flagsChanged, location: .zero, modifierFlags: modifiers,
+                                               timestamp: time, windowNumber: 0, context: nil, characters: "",
+                                               charactersIgnoringModifiers: "", isARepeat: false, keyCode: 58) else {
+                throw NSError(domain: "TileLauncher.RegisteredApp", code: 111)
+            }
+            return event
+        }
+        let pins = content.snapshot.pins, windows = content.snapshot.windows
+        try check(pins.count >= 2 && pins[0].kind == .app && pins[1].kind == .app && !windows.isEmpty
+                  && !content.snapshot.shortcuts.targetsWindows(command: false),
+                  "Fixture lacks registered apps/windows or the default number mapping")
+        let first = pins[0].url.path, second = pins[1].url.path
+        let target = UUID()
+        let elsewhere = RegisteredWindowObservation(
+            windows: [RegisteredWindow(id: target, desktop: .other, ordinary: true, minimized: false)])
+        let current = RegisteredWindowObservation(
+            windows: [RegisteredWindow(id: UUID(), desktop: .current, ordinary: true, minimized: false)])
+        let folder = PinnedItem(kind: .folder, path: "/Preview/Folder", bundleID: nil, name: "폴더")
+        var alive = true
+        let process = RegisteredProcess(pid: -1, isSame: { alive }, isHidden: { false }, activate: { false })
+        var running: Set<String> = []
+        var probes: [(path: String, ticket: SelectionTicket, reply: (RegisteredWindowObservation?) -> Void)] = []
+        var focuses: [(id: UUID, finish: (RegisteredFocusResult) -> Void)] = []
+        var opened: [String] = [], reports: [String] = []
+        var probedPath = ""
+        registeredApps = RegisteredAppPlatform(
+            process: { url in
+                probedPath = url.path
+                return running.contains(url.path) ? process : nil
+            },
+            observe: { _, ticket, reply in probes.append((path: probedPath, ticket: ticket, reply: reply)) },
+            focus: { _, id, _, completion in focuses.append((id: id, finish: completion)) },
+            report: { reports.append($0) })
+
+        let window = DeckPanel(contentRect: NSRect(x: -20000, y: -20000, width: 32, height: 32),
+                               styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        var time: TimeInterval = 100
+        installHoldDismissal()
+        hold.hasPressedMouseButtons = { false }
+        hold.canTriggerHold = { true }
+        hold.onQuickReopen = { _, _ in true }
+        defer {
+            interceptRun = nil
+            hide()
+            hold.stop()
+            hold.onHide = nil; hold.onQuickReopen = nil; hold.canTriggerHold = nil
+            hold.hasPressedMouseButtons = { NSEvent.pressedMouseButtons != 0 }
+            heldPresentation = false
+            optionReopen.cancel()
+            window.close()
+        }
+        func open(pinned: Bool = false) throws {
+            hide()
+            running = [first, second]
+            alive = true
+            probes = []; focuses = []; opened = []; reports = []
+            // A fresh gate: the previous scenario may still be "launching".
+            launches = ApplicationLaunchMonitor(now: { 0 }, running: { [] }, observesSystem: false) { url, _ in
+                opened.append(url.path)
+            }
+            panel = window
+            visibleContent = content
+            window.orderFront(nil)
+            hold.isShowing = false
+            time += 1
+            _ = hold.handle(try flags(.option, time), external: false)
+            hold.isShowing = true
+            heldPresentation = true
+            if pinned { presentation.pin() }
+            try check(window.isVisible && hold.optionDown && presentation.isPinned == pinned, "Fixture overlay did not open")
+        }
+        func release() throws {
+            time += 1
+            _ = hold.handle(try flags([], time), external: false)
+        }
+        for number in [false, true] {
+            let press: (Int) -> Void = { [self] index in
+                if number { selectNumber(index, command: false) } else { select(pin: pins[index]) }
+            }
+            let way = number ? "⌥+number" : "click"
+            // Switch: held stays until the release, pinned closes; neither the
+            // close nor the release stops the switch, and a failure never opens.
+            for pinned in [false, true] {
+                try open(pinned: pinned)
+                press(0)
+                try check(probes.map(\.path) == [first] && opened.isEmpty && window.isVisible == !pinned,
+                          "\(way) did not look for a window first, or the overlay rule changed (pinned=\(pinned))")
+                try release()
+                try check(!window.isVisible && probes[0].ticket.active, "\(way): release kept the overlay or cancelled the switch")
+                probes[0].reply(elsewhere)
+                try check(focuses.map(\.id) == [target] && opened.isEmpty, "\(way) did not switch to the only window once")
+                focuses[0].finish(.failed(.unconfirmed))
+                focuses[0].finish(.failed(.unconfirmed))
+                try check(reports.count == 1 && opened.isEmpty && focuses.count == 1, "\(way): failure reopened the app or repeated its error")
+            }
+            // Unknown state: one ordinary open; a pending launch blocks both.
+            try open()
+            press(0)
+            probes[0].reply(nil)
+            probes[0].reply(elsewhere)
+            try check(opened == [first] && focuses.isEmpty && launches.isBlocked(pins[0].url), "\(way): unknown state was not one ordinary open")
+            press(0)
+            try check(probes.count == 1 && opened == [first], "\(way) ran again while the app was launching")
+            try release()
+            // Not running: opens at once, without a window read.
+            try open()
+            running = []
+            press(0)
+            try check(probes.isEmpty && focuses.isEmpty && opened == [first] && reports.isEmpty, "\(way): a closed app was not opened once")
+            try release()
+            // Running at the press but gone (or replaced) when the read answers:
+            // never launched again, whatever the late observation says.
+            for late in [nil, current, elsewhere] as [RegisteredWindowObservation?] {
+                try open()
+                press(0)
+                alive = false
+                probes[0].reply(late)
+                try check(probes.count == 1 && opened.isEmpty && focuses.isEmpty && reports.isEmpty
+                          && !launches.isBlocked(pins[0].url), "\(way): an app that quit during the read was acted on")
+                try release()
+            }
+            try open()
+            press(0)
+            probes[0].reply(elsewhere)
+            alive = false
+            focuses[0].finish(.failed(.closed))
+            try check(focuses.count == 1 && opened.isEmpty && reports.isEmpty, "\(way): an app that quit during the switch was reported or reopened")
+            try release()
+            // A newer selection silences the older switch at both stages.
+            let selections: [(name: String, opens: [String], run: () -> Void)] = [
+                ("registered app", [], { press(1) }),
+                ("registered app, ordinary open", [second], { running = [first]; press(1) }),
+                ("recent window", [], { [self] in
+                    interceptRun = { _ in }
+                    select(window: windows[0])
+                    interceptRun = nil
+                }),
+                ("folder in the overlay", [], { [self] in select(pin: folder) }),
+                // Menus, app settings, recent apps and Finder folders share this entry.
+                ("other run", [], { [self] in performImmediately(.run) {} })]
+            for newer in selections {
+                for switching in [false, true] {
+                    try open()
+                    press(0)
+                    if switching { probes[0].reply(elsewhere) }
+                    newer.run()
+                    if switching { focuses[0].finish(.failed(.rejected)) } else { probes[0].reply(elsewhere) }
+                    try check(!probes[0].ticket.active && focuses.count == (switching ? 1 : 0)
+                              && opened == newer.opens && reports.isEmpty,
+                              "\(way): a late result acted after \(newer.name) (switching=\(switching))")
+                    try release()
+                }
+            }
+            // Reverse: a recent-window/menu focus requested before the press must
+            // not complete after it. This tracker is not enabled, so no AX is read.
+            try open()
+            var late = 0, drained = false
+            tracker.focus(id: UUID()) { _ in late += 1 }
+            press(0)
+            try release()
+            tracker.observeRegistered(process, ticket: SelectionTicket()) { _ in drained = true }
+            let deadline = Date().addingTimeInterval(3)
+            while !drained, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+            try check(drained && late == 0 && probes.count == 1 && probes[0].ticket.active,
+                      "\(way): an earlier window focus completed after the registered app was chosen")
+        }
+        print("AppDelegate registered apps: click and ⌥+number look for a window once, then switch or open once; release and pinned close keep the switch, failure never opens, newer selections silence late results in both directions. The platform was replaced; no app opened and no Space changed.")
+    }
     /// Real HoldMonitor gestures through the production dismissal wiring and
     /// decision, with synthetic modifier events only: no panel, window, Space or app.
     func verifyOptionHoldDismissalForPreview() throws {
@@ -1213,8 +1406,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     private func select(pin: PinnedItem) {
         if pin.kind == .trash { selectTrash() }
-        else if pin.kind == .app { launchApplication(at: pin.url, title: pin.name) }
+        else if pin.kind == .app { selectRegisteredApp(pin) }
         else if pin.opensInOverlay {
+            // Not a run, but still a new selection (AC-028). While a folder is
+            // shown no window/app tile can start another switch, so entering
+            // subfolders has nothing to cancel; files run performImmediately.
+            tracker.selections.cancel()
             clearKeyboardFeedback()
             browser?.open(pin)
         }
@@ -1312,19 +1509,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             if !NSWorkspace.shared.open(url) { self?.error("항목을 열지 못했습니다. 이동되었거나 삭제되었는지 확인해 주세요.") }
         }
     }
-    private func launchApplication(at url: URL, title: String? = nil) {
+    private func launchApplication(at url: URL) {
         guard !launches.isBlocked(url) else { return }
         performImmediately(.run) { [weak self] in
             if self?.intercepted("app:\(url.path)") == true { return }
-            self?.launches.launch(at: url, title: title ?? url.deletingPathExtension().lastPathComponent) { [weak self] message in
+            self?.launches.launch(at: url, title: url.deletingPathExtension().lastPathComponent) { [weak self] message in
                 self?.error(message)
             }
+        }
+    }
+    /// Registered app tile, by click or ⌥+number: switches to its window when
+    /// that is only on another desktop, otherwise opens the app once (D-093).
+    /// Folder-browser apps and recent apps do not come here.
+    private func selectRegisteredApp(_ pin: PinnedItem) {
+        guard !launches.isBlocked(pin.url) else { return }
+        performImmediately(.run) { [weak self] in
+            guard let self, !self.intercepted("app:\(pin.url.path)") else { return }
+            let platform = self.registeredApps
+            let ticket = self.tracker.selections.begin()
+            let open: () -> Void = { [weak self] in
+                _ = self?.launches.launch(at: pin.url, title: pin.name, failure: platform.report)
+            }
+            guard let process = platform.process(pin.url) else { open(); return }
+            RegisteredAppSelection.run(ticket: ticket, sameProcess: process.isSame,
+                                       observe: { platform.observe(process, ticket, $0) },
+                                       focus: { platform.focus(process, $0, ticket, $1) },
+                                       open: open, failure: { platform.report($0.message) })
         }
     }
     @objc func openSettings() {
         showSettings(.general, context: lastContext)
     }
     private func showSettings(_ destination: SettingsDestination, context: AppItem?) {
+        tracker.selections.cancel()
         hide()
         settingsNavigation.open(destination, app: context)
         if let preferences {
@@ -1534,6 +1751,10 @@ if CommandLine.arguments.contains("--check-option-hold-anchor") {
             let numberFixture = PreviewFixture(theme: .classic)
             try withExtendedLifetime(numberFixture) {
                 try delegate(numberFixture).verifyNumberExecutionForPreview(content: numberFixture.content)
+            }
+            let registeredFixture = PreviewFixture(theme: .classic)
+            try withExtendedLifetime(registeredFixture) {
+                try delegate(registeredFixture).verifyRegisteredAppRoutingForPreview(content: registeredFixture.content)
             }
         }
         exit(0)

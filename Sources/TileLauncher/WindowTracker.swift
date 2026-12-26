@@ -7,11 +7,14 @@ private struct TrackedWindow {
     var item: WindowItem
 }
 
-private final class WindowFocusRequest {
-    private let lock = NSLock()
-    private var cancelled = false
-    var active: Bool { lock.lock(); defer { lock.unlock() }; return !cancelled }
-    func cancel() { lock.lock(); defer { lock.unlock() }; cancelled = true }
+private typealias WindowFocusRequest = SelectionTicket
+
+/// Handles read for one registered-app selection, used only by that selection.
+private struct RegisteredWindowHandles {
+    let ticket: SelectionTicket
+    let windows: [UUID: (element: AXUIElement, number: CGWindowID)]
+    /// This app's windows already on a visible desktop when it was observed.
+    let current: Set<CGWindowID>
 }
 
 /// AX and WindowServer reads stay off the main thread. A partial AX list on a
@@ -30,7 +33,10 @@ final class WindowTracker {
     private var enabled = false
     private var pending: [pid_t: DispatchWorkItem] = [:]
     private var applicationIDs: [pid_t: UUID] = [:]
-    private var focusRequest: WindowFocusRequest?
+    /// Shared with every other selection in AppDelegate, so the newest one wins
+    /// in both directions.
+    let selections = SelectionSession()
+    private var registeredHandles: RegisteredWindowHandles?
     private var readRetries: [pid_t: DispatchWorkItem] = [:]
     private var retryBudgets: [pid_t: AXReadRetryBudget] = [:]
     private let applicationEvents = [kAXFocusedWindowChangedNotification, kAXWindowCreatedNotification]
@@ -114,10 +120,10 @@ final class WindowTracker {
         return hasRealWindow(pid)
     }
     func focus(id: UUID, completion: @escaping (String?) -> Void) {
+        // Taken at the press: a selection made before the worker runs wins.
+        let request = selections.begin()
         queue.async {
-            self.focusRequest?.cancel()
-            let request = WindowFocusRequest()
-            self.focusRequest = request
+            guard request.active else { return }
             let complete: (String?) -> Void = { message in
                 if request.active { completion(message) }
             }
@@ -220,16 +226,18 @@ final class WindowTracker {
         resolveFocus(target, request: request, attempt: 1, delay: 0.2, completion: completion)
     }
     private func raise(_ element: AXUIElement, item: WindowItem, request: WindowFocusRequest, completion: @escaping (String?) -> Void) {
-        guard request.active else { return }
-        if value(element, kAXMinimizedAttribute) as? Bool == true {
-            guard AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse) == .success else {
-                DispatchQueue.main.async { completion("이 앱의 최소화된 창을 복원하지 못했습니다.") }; return
-            }
-        }
         // Establish the intended window before app activation so macOS does not
         // choose a different main window/Space for an app with several windows.
-        _ = AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
-        _ = AXUIElementPerformAction(element, kAXRaiseAction as CFString)
+        switch DirectWindowRaise.run(ticket: request,
+            minimized: { self.value(element, kAXMinimizedAttribute) as? Bool == true },
+            restore: { AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse) == .success },
+            setMain: { self.setMain(element) }, raise: { self.performRaise(element) }) {
+        case .superseded: return
+        case .restoreFailed:
+            DispatchQueue.main.async { completion("이 앱의 최소화된 창을 복원하지 못했습니다.") }
+            return
+        case .raised: break
+        }
         DispatchQueue.main.async {
             guard request.active else { return }
             guard let app = NSRunningApplication(processIdentifier: item.pid), !app.isTerminated else {
@@ -238,26 +246,22 @@ final class WindowTracker {
             NSApp.yieldActivation(to: app)
             guard app.activate(options: []) else { completion("앱을 활성화하지 못했습니다."); return }
             self.queue.asyncAfter(deadline: .now() + 0.12) {
-                guard request.active else { return }
-                _ = AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
-                _ = AXUIElementPerformAction(element, kAXRaiseAction as CFString)
+                guard DirectWindowRaise.run(ticket: request, setMain: { self.setMain(element) },
+                                            raise: { self.performRaise(element) }) == .raised else { return }
                 self.verifyFocus(element, item: item, request: request, attempt: 0, completion: completion)
             }
         }
     }
+    private func setMain(_ element: AXUIElement) {
+        _ = AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
+    }
+    private func performRaise(_ element: AXUIElement) {
+        _ = AXUIElementPerformAction(element, kAXRaiseAction as CFString)
+    }
     private func verifyFocus(_ element: AXUIElement, item: WindowItem, request: WindowFocusRequest, attempt: Int,
                              completion: @escaping (String?) -> Void) {
         guard request.active else { return }
-        refreshDesktops()
-        let app = AXUIElementCreateApplication(item.pid)
-        AXUIElementSetMessagingTimeout(app, 0.15)
-        let focused = value(app, kAXFocusedWindowAttribute)
-        let matches = focused.map { CFGetTypeID($0) == AXUIElementGetTypeID() && CFEqual($0, element) } ?? false
-        let exists = desktops.valid ? item.windowID.map { desktops.records[$0]?.pid == item.pid } : nil
-        let status = WindowFocusStatus.evaluate(targetExists: exists,
-            frontmost: value(app, kAXFrontmostAttribute) as? Bool == true, focused: matches,
-            desktop: desktops.desktop(for: item.windowID), attempt: attempt)
-        switch status {
+        switch focusStatus(element, item: item, attempt: attempt) {
         case .confirmed: DispatchQueue.main.async { [weak self] in
             guard request.active else { return }
             self?.onFocusConfirmed?(item)
@@ -273,6 +277,168 @@ final class WindowTracker {
                 self.verifyFocus(element, item: item, request: request, attempt: attempt + 1, completion: completion)
             }
         }
+    }
+    /// `confirmsDesktop`: a registered app must be seen on a visible desktop; a
+    /// recent window still accepts public AX confirmation when that is unknown.
+    private func focusStatus(_ element: AXUIElement, item: WindowItem, attempt: Int,
+                             confirmsDesktop: Bool = false) -> WindowFocusStatus {
+        // A registered switch asks only about its own app on each attempt.
+        refreshDesktops(target: confirmsDesktop ? item.pid : nil)
+        let app = AXUIElementCreateApplication(item.pid)
+        AXUIElementSetMessagingTimeout(app, 0.15)
+        let focused = value(app, kAXFocusedWindowAttribute)
+        let matches = focused.map { CFGetTypeID($0) == AXUIElementGetTypeID() && CFEqual($0, element) } ?? false
+        let exists = desktops.valid ? item.windowID.map { desktops.records[$0]?.pid == item.pid } : nil
+        let desktop = desktops.desktop(for: item.windowID)
+        return WindowFocusStatus.evaluate(targetExists: exists,
+            frontmost: value(app, kAXFrontmostAttribute) as? Bool == true, focused: matches,
+            desktop: confirmsDesktop && desktop == .unknown ? .other : desktop, attempt: attempt)
+    }
+
+    // MARK: Registered app (D-093, D-094)
+
+    /// Reads only this process, once, on the worker. Replies on the main thread;
+    /// nil means the ordinary open. Published windows and MRU stay untouched.
+    func observeRegistered(_ process: RegisteredProcess, ticket: SelectionTicket,
+                           reply: @escaping (RegisteredWindowObservation?) -> Void) {
+        queue.async {
+            guard ticket.active else { return }
+            let observation = self.readRegistered(process, ticket: ticket)
+            DispatchQueue.main.async { reply(observation) }
+        }
+    }
+    private func readRegistered(_ process: RegisteredProcess, ticket: SelectionTicket) -> RegisteredWindowObservation? {
+        registeredHandles = nil
+        let pid = process.pid
+        guard enabled, AXIsProcessTrusted(), process.isSame(), !process.isHidden() else { return nil }
+        refreshDesktops(target: pid)
+        guard desktops.valid else { return nil }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.15)
+        var rawWindows: CFTypeRef?
+        let result = AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &rawWindows)
+        guard (result == .success && rawWindows is [AXUIElement]) || result == .noValue else { return nil }
+        let listed = rawWindows as? [AXUIElement] ?? []
+        let main = windowReference(app, kAXMainWindowAttribute)
+        let focused = windowReference(app, kAXFocusedWindowAttribute)
+        guard main.answered, focused.answered else { return nil }
+        // Windows of another desktop are often missing from AXWindows. The main
+        // and focused windows and handles kept from earlier reads can still answer.
+        let tracked = windows[pid, default: []]
+        var elements: [AXUIElement] = []
+        for element in listed + [main.element, focused.element].compactMap({ $0 }) + tracked.compactMap(\.element) {
+            if !elements.contains(where: { CFEqual($0, element) }) { elements.append(element) }
+        }
+        var found: [RegisteredWindow] = []
+        var handles: [UUID: (element: AXUIElement, number: CGWindowID)] = [:]
+        var described: Set<CGWindowID> = []
+        var mainID: UUID?, focusedID: UUID?
+        var unverified = false
+        for element in elements {
+            guard ticket.active else { return nil }
+            AXUIElementSetMessagingTimeout(element, 0.15)
+            guard let attributes = windowAttributes(element) else { return nil }
+            guard attributes[0] as? String == kAXWindowRole else { continue }
+            let number = desktops.id(for: element, pid: pid, bounds: Self.bounds(position: attributes[4], size: attributes[5]))
+            if let number { described.insert(number) }
+            let kind = RegisteredWindowKind(subrole: attributes[1] as? String)
+            guard kind != .auxiliary else { continue }
+            let presented = number.flatMap { desktops.records[$0]?.isCandidate } == true
+            // A kept handle whose window is gone or ordered out is not a window here.
+            if !presented, kind == .unidentified || !listed.contains(where: { CFEqual($0, element) }) { continue }
+            let desktop = desktops.desktop(for: number)
+            // On a visible desktop it blocks the switch by itself; elsewhere it
+            // is one more window that could have been the intended one.
+            if kind == .unidentified, desktop == .other, attributes[3] as? Bool != true { unverified = true }
+            // History belongs to this exact element, never to a reused window number.
+            let id = tracked.first { $0.element.map { CFEqual($0, element) } ?? false }?.item.id ?? UUID()
+            if let reference = main.element, CFEqual(reference, element) { mainID = id }
+            if let reference = focused.element, CFEqual(reference, element) { focusedID = id }
+            found.append(RegisteredWindow(id: id, desktop: desktop, ordinary: presented && kind == .standard,
+                                          minimized: attributes[3] as? Bool))
+            if let number { handles[id] = (element, number) }
+        }
+        for record in desktops.records.values where record.pid == pid && record.isCandidate && !described.contains(record.id) {
+            if desktops.desktop(for: record.id) == .current {
+                // Something of this app is visible here that AX did not describe.
+                if record.onScreen { return nil }
+            } else { unverified = true }
+        }
+        guard process.isSame(), !process.isHidden() else { return nil }
+        registeredHandles = RegisteredWindowHandles(ticket: ticket, windows: handles, current: currentWindows(of: pid))
+        return RegisteredWindowObservation(windows: found, main: mainID, focused: focusedID,
+                                           recent: recency.touched(found.map(\.id)), hasUnverifiedPeers: unverified)
+    }
+    private func windowReference(_ app: AXUIElement, _ key: String) -> (answered: Bool, element: AXUIElement?) {
+        var raw: CFTypeRef?
+        let result = AXUIElementCopyAttributeValue(app, key as CFString, &raw)
+        guard result == .success, let value = raw, CFGetTypeID(value) == AXUIElementGetTypeID() else {
+            return (result != .cannotComplete, nil)
+        }
+        return (true, (value as! AXUIElement))
+    }
+    private func currentWindows(of pid: pid_t) -> Set<CGWindowID> {
+        Set(desktops.records.values.filter {
+            $0.pid == pid && $0.isCandidate && $0.onScreen && desktops.desktop(for: $0.id) == .current
+        }.map(\.id))
+    }
+    /// Brings forward the window this selection observed. Never restores a
+    /// minimized window and never opens the app. Completes on the main thread.
+    func focusRegistered(_ process: RegisteredProcess, window id: UUID, ticket: SelectionTicket,
+                         completion: @escaping (RegisteredFocusResult) -> Void) {
+        queue.async {
+            guard ticket.active else { return }
+            let observed = self.registeredHandles
+            self.registeredHandles = nil
+            guard let handles = observed, handles.ticket === ticket, let target = handles.windows[id] else {
+                DispatchQueue.main.async { completion(.failed(.closed)) }
+                return
+            }
+            let item = WindowItem(id: id, pid: process.pid, appName: self.apps[process.pid]?.name ?? "", appURL: nil,
+                                  title: "", minimized: false, windowID: target.number)
+            let platform = RegisteredFocusSequence.Platform(
+                sameProcess: process.isSame, hidden: process.isHidden,
+                facts: { self.registeredFacts(process, target: target, knownCurrent: handles.current) },
+                setMain: { self.setMain(target.element) },
+                minimized: { self.value(target.element, kAXMinimizedAttribute) as? Bool },
+                raise: { self.performRaise(target.element) },
+                activate: process.activate,
+                status: { self.focusStatus(target.element, item: item, attempt: $0, confirmsDesktop: true) },
+                main: { work in DispatchQueue.main.async { work() } },
+                after: { delay, work in self.queue.asyncAfter(deadline: .now() + delay) { work() } })
+            RegisteredFocusSequence.start(ticket: ticket, platform: platform) { result in
+                DispatchQueue.main.async {
+                    guard ticket.active else { return }
+                    // The app may have quit while this waited for the main queue.
+                    let outcome = process.isSame() ? result : .cancelled
+                    if outcome == .confirmed { self.onFocusConfirmed?(item) }
+                    completion(outcome)
+                }
+            }
+        }
+    }
+    private func registeredFacts(_ process: RegisteredProcess, target: (element: AXUIElement, number: CGWindowID),
+                                 knownCurrent: Set<CGWindowID>) -> RegisteredFocusFacts {
+        let pid = process.pid
+        // No AX message to a process that is no longer the selected one.
+        guard process.isSame() else {
+            return RegisteredFocusFacts(sameProcess: false, permitted: true, hidden: false, windowExists: false,
+                                        minimized: nil, desktop: .unknown, currentWindowAppeared: false)
+        }
+        refreshDesktops(target: pid)
+        AXUIElementSetMessagingTimeout(target.element, 0.15)
+        let attributes = windowAttributes(target.element)
+        let frame = attributes.flatMap { Self.bounds(position: $0[4], size: $0[5]) }
+        let role = attributes.flatMap { $0[0] as? String }
+        // An unanswered read is an unknown state, not a closed window.
+        let exists = desktops.valid && desktops.records[target.number]?.pid == pid
+            && (attributes == nil || (role == kAXWindowRole
+                && desktops.id(for: target.element, pid: pid, bounds: frame) == target.number))
+        return RegisteredFocusFacts(
+            sameProcess: process.isSame(), permitted: enabled && AXIsProcessTrusted(), hidden: process.isHidden(),
+            windowExists: exists, minimized: attributes.flatMap { $0[3] as? Bool },
+            desktop: desktops.desktop(for: target.number),
+            currentWindowAppeared: !currentWindows(of: pid).subtracting(knownCurrent).subtracting([target.number]).isEmpty)
     }
     /// One global WindowServer snapshot always rebuilds every record. `target`
     /// limits only the per-window ordering queries to that process; readers of

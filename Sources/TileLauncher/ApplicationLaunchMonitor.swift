@@ -67,6 +67,7 @@ final class ApplicationLaunchMonitor: ObservableObject {
 
     static func key(_ url: URL) -> String { url.standardizedFileURL.resolvingSymlinksInPath().path }
     func isBlocked(_ url: URL) -> Bool { states[Self.key(url)]?.blocksLaunch == true }
+    func registeredProcess(at url: URL) -> RegisteredProcess? { Self.registeredProcess(at: url, running: running()) }
 
     /// Stronger evidence than an elapsed timer or menu-bar activation: the tracker
     /// confirmed a specific focused window on the current desktop. Only release
