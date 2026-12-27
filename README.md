@@ -1,3 +1,5 @@
+<a href="https://dev.cola16.app/#tile-launcher"><img src="Resources/Brand/AppIcon-source.png" width="96" height="96" alt="Tile Launcher"></a>
+
 # Tile Launcher
 
 한손 키보드를 쓰다 보니, 두 손이 필요한 키 조합을 누르거나 마우스에서 손을 떼는 일을 줄이고 싶어서 만든 macOS 런처입니다. 메뉴 하나를 고르려고 커서를 메뉴 막대까지 옮겼다가 돌아오는 것도, 최근 앱과 최근 창이 따로 나뉘어 있는 것도 불편했습니다.
