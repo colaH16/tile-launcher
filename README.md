@@ -4,6 +4,8 @@
 
 그래서 **마우스가 있는 자리에서 메뉴를 실행하고, 앱과 창을 함께 찾아 전환할 수 있도록** 만들었습니다. Option 키를 잠깐 누르면 커서 근처에 타일이 열리고, 원하는 항목을 클릭하면 바로 실행됩니다.
 
+[Tile Launcher 소개 · cola16](https://dev.cola16.app/#tile-launcher)
+
 ## 다운로드와 설치
 
 [최신 릴리스 다운로드](https://github.com/colaH16/tile-launcher/releases/latest) · [설치 안내](docs/installation.md)
