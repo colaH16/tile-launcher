@@ -1,4 +1,8 @@
-## 현재 배포 · 2.3.2(88) 정식 공개 완료 (2026-12-26)
+## 현재 배포 · 2.4.0(90) 정식 공개 완료 (2026-12-28)
+
+[GitHub v2.4.0](https://github.com/colaH16/tile-launcher/releases/tag/v2.4.0)과 Homebrew 정식·`@dev`에서 같은 공증 ZIP을 받는다. 공증 전 90번 시험본을 설치한 경우에는 앱을 종료하고 `brew update` 후 `brew reinstall --cask colah16/tap/tile-launcher@dev`를 실행한다. 다음 릴리스 노트의 기준은 v2.4.0이다. [배포 및 검증 기록](docs/reviews/2.4.0-release.md)
+
+## 이전 배포 · 2.3.2(88) 정식 공개 완료 (2026-12-26)
 
 사용자가 Safari 핵심 동작을 실기로 확인하고 배포를 지시한 뒤, 시험한 서명 앱을 그대로 공증해 [GitHub v2.3.2](https://github.com/colaH16/tile-launcher/releases/tag/v2.3.2)(Latest, 태그 → 소스 `0ff1940`)로 공개했다. 정식 `tile-launcher`와 `tile-launcher@dev` cask는 모두 이 릴리스의 ZIP 자산(ID 946553793, SHA256 `e8fee2fe…3d1f269`)을 가리킨다(tap main `3cad08a`). 공개 자산의 익명 재다운로드 해시·서명·티켓·Gatekeeper, 두 cask의 audit·style·fetch를 통과했다. 미공증 88을 이미 설치한 @dev 사용자는 버전이 같으므로 `brew reinstall --cask colah16/tap/tile-launcher@dev`가 필요하다. 다음 버전의 직전 공개 기준은 v2.3.2다. 확인 범위와 한계는 [2.3.2 배포 기록](docs/reviews/2.3.2-release.md)을 따른다.
 
@@ -14,7 +18,7 @@ Claude 최종 검수·Developer ID/CloudKit 서명·Apple 공증을 마치고 [G
 
 # Tile Launcher 버전 이력
 
-## 2.4.0 · 등록 폴더와 휴지통의 Finder 창 설정 (90 시험본)
+## 2.4.0 · 등록 폴더와 휴지통의 Finder 창 설정 (90 정식 공개 완료)
 
 - 이 Mac의 모든 프로필에 공통으로 적용할 Finder 창 기본값을 선택한다. 각 폴더와 휴지통은 기본값을 따르거나 ‘기존 창으로 전환’ 또는 ‘항상 새 창’을 직접 지정한다.
 - 89번 시험본의 ‘항상 새 창’은 유지한다. 기존 창으로 열던 항목은 ‘기본값 사용’으로 옮기며 초기 동작은 그대로다.

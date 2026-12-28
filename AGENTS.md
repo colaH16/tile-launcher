@@ -38,8 +38,7 @@
 
 ## 현재 상태
 
-- 최신 정식 공개: v2.3.2(88), 2026-12-26. GitHub Release와 Homebrew 정식·`@dev`가 같은 공증 ZIP을 가리킨다. 다음 릴리스 노트 범위의 기준은 v2.3.2다. 기록은 [docs/reviews/2.3.2-release.md](docs/reviews/2.3.2-release.md).
-- TODO-001~003은 2.3.1로 끝났다(사용자 실기 통과, verification.md 3.1절). TODO-004는 2.3.2로 공개했다. 실기는 Option을 누른 채 등록된 Safari를 클릭하는 경우만 확인했고 나머지 조합은 미확인이다.
+- 최신 정식 공개와 다음 릴리스 노트의 기준은 v2.4.0(90)이다. [배포 기록](docs/reviews/2.4.0-release.md)과 [검증 이력](docs/sdd/verification.md)을 참고한다.
 - 이 Mac에서는 iCloud 밖 clone(`~/dev/tile-launcher`)에서 작업·push하고, 끝나면 iCloud 레포에서 `git fetch`한다(D-088). iCloud 레포의 로컬 `main`·파일은 fetch로 바뀌지 않으므로 뒤처질 수 있다.
 
 ## 빌드·배포 요약
