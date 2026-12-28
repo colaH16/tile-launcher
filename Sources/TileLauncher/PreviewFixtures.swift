@@ -375,7 +375,7 @@ struct DeckPreview: View {
         DeckView(content: fixture.content, settings: fixture.settings, browser: fixture.browser,
                  presentation: fixture.presentation, launches: launches, selectApp: { _ in }, selectPin: { _ in },
                  selectMenu: { _, _, _ in }, changeProfile: { _ in }, cycleProfile: { _ in },
-                 selectWindow: { _ in }, openURL: { _ in }, openInFinder: { _ in }, openTrash: {},
+                 selectWindow: { _ in }, openURL: { _ in }, openInFinder: { _ in },
                  showSettings: { _ in }, requestPermission: {}, pinOverlay: {}, recentAppearance: recentAppearance,
                  menuAppearance: menuAppearance, dismiss: {})
             .frame(width: fixture.content.snapshot.layout.frame.width, height: fixture.content.snapshot.layout.frame.height)
@@ -803,7 +803,7 @@ enum PreviewExport {
             presentation: fixture.presentation, launches: launches,
             selectApp: { _ in }, selectPin: { _ in }, selectMenu: { _, _, _ in },
             changeProfile: { _ in }, cycleProfile: { _ in }, selectWindow: { _ in }, openURL: { _ in },
-            openInFinder: { _ in }, openTrash: {}, showSettings: { _ in }, requestPermission: {}, pinOverlay: {}, dismiss: {})
+            openInFinder: { _ in }, showSettings: { _ in }, requestPermission: {}, pinOverlay: {}, dismiss: {})
         let hosting = NSHostingView(rootView: view.environment(\.colorScheme, .dark))
         let surface = DeckSurfaceView(content: hosting, frame: CGRect(origin: .zero, size: layout.frame.size))
         let window = NSWindow(contentRect: surface.frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -848,7 +848,7 @@ enum PreviewExport {
         let view = DeckView(content: fixture.content, settings: fixture.settings, browser: fixture.browser,
             presentation: fixture.presentation, selectApp: { _ in }, selectPin: { _ in }, selectMenu: { _, _, _ in },
             changeProfile: { _ in }, cycleProfile: { _ in }, selectWindow: { _ in }, openURL: { _ in },
-            openInFinder: { _ in }, openTrash: {}, showSettings: { _ in }, requestPermission: {}, pinOverlay: {}, dismiss: {})
+            openInFinder: { _ in }, showSettings: { _ in }, requestPermission: {}, pinOverlay: {}, dismiss: {})
         let hosting = NSHostingView(rootView: view.environment(\.colorScheme, .dark))
         let surface = DeckSurfaceView(content: hosting, frame: CGRect(origin: .zero, size: layout.frame.size))
         let window = NSWindow(contentRect: surface.frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -1196,7 +1196,7 @@ enum PreviewExport {
             let view = DeckView(content: fixture.content, settings: fixture.settings, browser: fixture.browser,
                 presentation: fixture.presentation, selectApp: { _ in }, selectPin: { _ in }, selectMenu: { _, _, _ in },
                 changeProfile: { _ in }, cycleProfile: { _ in }, selectWindow: { _ in }, openURL: { _ in },
-                openInFinder: { _ in }, openTrash: {}, showSettings: { _ in }, requestPermission: {}, pinOverlay: {}, dismiss: {})
+                openInFinder: { _ in }, showSettings: { _ in }, requestPermission: {}, pinOverlay: {}, dismiss: {})
             let hosting = NSHostingView(rootView: view.environment(\.colorScheme, .dark))
             hosting.appearance = NSApp.appearance
             let surface = DeckSurfaceView(content: hosting, frame: CGRect(origin: .zero, size: layout.frame.size))

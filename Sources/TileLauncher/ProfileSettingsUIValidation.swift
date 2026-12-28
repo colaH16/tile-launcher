@@ -6,6 +6,8 @@ import SwiftUI
 /// Exercises the real window-local editor and views with synthetic settings.
 /// No live Focus query, user defaults, Dock read, permission request or app launch.
 enum ProfileSettingsUIValidation {
+    /// AC-029 AC-032 — Finder preferences in a non-active profile, including Save and Cancel.
+    /// AC-034 AC-035 AC-036 — Mac-wide default, inheritance and explicit choices in every profile.
     @MainActor static func verify(to directory: URL) async throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let suite = "dev.cola16.TileLauncher.preview.profile-settings." + UUID().uuidString
@@ -169,6 +171,75 @@ enum ProfileSettingsUIValidation {
                   && source.items(profileID: "default") == beforeDock, "Explicit Dock undo changed another profile or live settings")
         editor.cancel(.registered)
 
+        // AC-029: edit a non-active profile through the real draft, then reload it.
+        let trash = PinnedItem(kind: .trash, path: "/Synthetic/.Trash", bundleID: nil, name: "휴지통")
+        var overlay = first
+        overlay.setOpenMode(.overlay)
+        editor.registered.setItems([second, overlay, trash], profileID: "work")
+        editor.registered.setFinderWindowMode(.newWindow, for: second.id, profileID: "work")
+        try check(editor.hasChanges(.registered) && source.items(profileID: "work") == [second],
+                  "Finder window choice leaked before saving")
+        editor.cancel(.registered)
+        try check(editor.registered.items(profileID: "work") == [second], "Cancel kept a Finder mode draft")
+        editor.registered.setItems([second, overlay, trash], profileID: "work")
+        try check(editor.registered.items(profileID: "work").allSatisfy { $0.finderWindowMode == nil },
+                  "New folders and Trash must inherit the default")
+        // Explicit new window, explicit reuse and an inheriting Trash.
+        let mixedModes: [FinderWindowMode?] = [.newWindow, .reuse, nil]
+        func workModes(_ store: SettingsStore) -> [FinderWindowMode?] {
+            store.items(profileID: "work").map(\.finderWindowMode)
+        }
+        editor.registered.setFinderWindowMode(.newWindow, for: second.id, profileID: "work")
+        editor.registered.setFinderWindowMode(.reuse, for: overlay.id, profileID: "work")
+        editor.save(.registered)
+        let reloaded = SettingsStore(defaults: defaults)
+        try check(workModes(reloaded) == mixedModes && reloaded.items(profileID: "default") == beforeDock,
+                  "Saved Finder modes did not stay in the edited profile")
+        editor.registered.setFinderWindowMode(.newWindow, for: trash.id, profileID: "work")
+        try check(editor.hasChanges(.registered), "Changing only the Finder mode must enable Save")
+        editor.cancel(.registered)
+        try check(workModes(editor.registered) == mixedModes,
+                  "Cancelling only a Finder window choice did not restore inheritance")
+
+        // AC-034: the Mac-wide default alone is a buffered change.
+        let profilesBeforeDefault = source.profiles
+        try check(source.finderWindowDefault == .reuse && reloaded.finderWindowDefault == .reuse,
+                  "The Finder window default did not start as reuse")
+        editor.registered.finderWindowDefault = .newWindow
+        try check(editor.canSave(.registered) && source.finderWindowDefault == .reuse
+                  && defaults.string(forKey: "finderWindowDefault") == FinderWindowMode.reuse.rawValue,
+                  "Changing only the default did not enable Save or leaked before saving")
+        editor.cancel(.registered)
+        try check(editor.registered.finderWindowDefault == .reuse && !editor.hasChanges(.registered)
+                  && workModes(editor.registered) == mixedModes, "Cancel kept the default draft or lost explicit choices")
+        editor.registered.finderWindowDefault = .newWindow
+        editor.save(.registered)
+
+        // AC-035 AC-036: inheriting items of every profile follow it; explicit choices stay.
+        let withDefault = SettingsStore(defaults: defaults)
+        func resolved(_ store: SettingsStore, _ profileID: String) -> [FinderWindowMode] {
+            store.items(profileID: profileID).map { $0.resolvedFinderWindowMode(defaultMode: store.finderWindowDefault) }
+        }
+        try check(withDefault.finderWindowDefault == .newWindow && !editor.hasChanges(.registered)
+                  && withDefault.profiles == profilesBeforeDefault && workModes(withDefault) == mixedModes,
+                  "Saving the default was not restored or rewrote per-item choices")
+        try check(resolved(withDefault, "work") == [.newWindow, .reuse, .newWindow]
+                  && resolved(withDefault, "default") == [.newWindow] && resolved(withDefault, "worship") == [.newWindow],
+                  "The default did not reach inheriting items in every profile")
+
+        // Returning to 기본값 사용 is stored as inheritance, not as the current value.
+        editor.registered.setFinderWindowMode(nil, for: overlay.id, profileID: "work")
+        editor.save(.registered)
+        let inherited = SettingsStore(defaults: defaults)
+        try check(workModes(inherited) == [.newWindow, nil, nil], "Returning to the default was not saved as inheritance")
+        editor.registered.setFinderWindowMode(.reuse, for: overlay.id, profileID: "work")
+        editor.registered.finderWindowDefault = .reuse
+        editor.save(.registered)
+        defaults.set("unknown", forKey: "finderWindowDefault")
+        let fallback = SettingsStore(defaults: defaults, persistsChanges: false)
+        defaults.set(source.finderWindowDefault.rawValue, forKey: "finderWindowDefault")
+        try check(fallback.finderWindowDefault == .reuse, "An unknown default did not fall back to reuse")
+
         // Actual production views render in a never-shown native host. These
         // synthetic defaults have no live sync/menu/permission callbacks.
         editor.selectEditingProfile("work")
@@ -195,6 +266,17 @@ enum ProfileSettingsUIValidation {
                 .environment(\.colorScheme, dark ? .dark : .light), dark: dark,
                 to: directory.appendingPathComponent("profile-dock-sheet-\(dark ? "dark" : "light").png"))
         }
+        // Tall enough for all three choices: new window, reuse and inherited,
+        // whose title names each default. The narrow width exposes clipping.
+        editor.selectEditingProfile("work")
+        for mode in FinderWindowMode.allCases {
+            editor.registered.finderWindowDefault = mode
+            try PreviewExport.save(view.padding(SettingsWindowLayout.outerPadding).frame(width: 540, height: 900)
+                .foregroundStyle(.primary).background(Color(nsColor: .windowBackgroundColor))
+                .environment(\.colorScheme, .light), dark: false,
+                to: directory.appendingPathComponent("profile-finder-window-default-\(mode.rawValue).png"))
+        }
+        editor.cancel(.registered)
         // Match the real default (580 pt) and minimum (540 pt) content
         // constraints, including the same outer/pane padding. Names are fake.
         let defaultID = source.defaultProfileID

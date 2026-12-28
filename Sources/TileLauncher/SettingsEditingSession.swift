@@ -226,7 +226,8 @@ final class SettingsEditingSession: ObservableObject {
         .init(profiles: store.profiles,
               defaultProfileID: store.defaultProfileID,
               manualProfileID: store.manualProfileID,
-              followsFocus: store.followFocus)
+              followsFocus: store.followFocus,
+              finderWindowDefault: store.finderWindowDefault)
     }
     private func apply(_ value: AppearanceSettingsDraft, to store: SettingsStore) {
         if store.theme != value.theme { store.theme = value.theme }
@@ -247,5 +248,6 @@ final class SettingsEditingSession: ObservableObject {
         if store.defaultProfileID != value.defaultProfileID { store.defaultProfileID = value.defaultProfileID }
         if store.manualProfileID != value.manualProfileID { store.manualProfileID = value.manualProfileID }
         if store.followFocus != value.followsFocus { store.followFocus = value.followsFocus }
+        if store.finderWindowDefault != value.finderWindowDefault { store.finderWindowDefault = value.finderWindowDefault }
     }
 }

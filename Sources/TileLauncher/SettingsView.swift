@@ -169,6 +169,7 @@ struct RegisteredProfileSettingsPane: View {
                     }
                 } label: { Label("추가", systemImage: "plus") }.fixedSize()
             }
+            finderWindowDefaultPicker
             if settings.dockImportMessage(profileID: profileID) != nil || settings.canUndoDockImport(profileID: profileID) {
                 HStack(alignment: .top) {
                     if let message = settings.dockImportMessage(profileID: profileID) {
@@ -198,6 +199,7 @@ struct RegisteredProfileSettingsPane: View {
                                     ForEach(FolderOpenMode.allCases) { Text($0.title).tag($0) }
                                 }.labelsHidden().pickerStyle(.menu).fixedSize().accessibilityLabel("\(pin.name) 여는 방식")
                             }
+                            if pin.kind != .app { finderWindowPicker(pin, profileID: profileID) }
                         }
                         Spacer()
                         Button { settings.move(pin, by: -1, profileID: profileID) } label: { Image(systemName: "chevron.up") }
@@ -215,9 +217,37 @@ struct RegisteredProfileSettingsPane: View {
                 }
             }.overlay {
                 if pins.isEmpty { Text("추가 버튼으로 앱과 폴더를 등록하세요.").foregroundStyle(.secondary) }
-            }.frame(minHeight: 150)
+            }.frame(minHeight: 110) // Leaves room for the default row at the minimum window height.
             Text("앞의 10개에 1–9, 0이 표시됩니다. 순서를 바꾸면 숫자도 바뀝니다.").font(.caption).foregroundStyle(.secondary)
         }.modifier(SettingsPaneInsets())
+    }
+    private static let finderWindowChoices: [FinderWindowMode] = [.newWindow, .reuse]
+    /// AC-034 — One value for this Mac, whichever profile is being edited.
+    private var finderWindowDefaultPicker: some View {
+        HStack(spacing: 8) {
+            Picker("Finder 창 기본값", selection: $settings.finderWindowDefault) {
+                ForEach(Self.finderWindowChoices) { Text($0.title).tag($0) }
+            }.pickerStyle(.menu).fixedSize()
+                .accessibilityHint("이 Mac의 모든 프로필에 적용")
+            Text("이 Mac의 모든 프로필에 적용").font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true).accessibilityHidden(true)
+            Spacer(minLength: 0)
+        }.help("Finder 창을 따로 정하지 않은 폴더와 휴지통에 적용됩니다.")
+    }
+    /// AC-035 — One compact line; the explanation is a tooltip so rows stay short.
+    private func finderWindowPicker(_ pin: PinnedItem, profileID: String) -> some View {
+        let help = pin.opensInOverlay
+            ? "오버레이의 Finder 버튼으로 이 폴더를 열 때 적용됩니다."
+            : "Finder에서 열 때 이미 열린 창으로 전환할지, 항상 새 창을 열지 정합니다."
+        return HStack(spacing: 6) {
+            Text("Finder 창").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+            Picker("Finder 창", selection: Binding(get: { pin.finderWindowMode },
+                                                  set: { settings.setFinderWindowMode($0, for: pin.id, profileID: profileID) })) {
+                ForEach(Self.finderWindowChoices) { Text($0.title).tag(Optional($0)) }
+                Text("기본값 사용 (\(settings.finderWindowDefault.title))").tag(FinderWindowMode?.none)
+            }.labelsHidden().pickerStyle(.menu).controlSize(.small).fixedSize()
+                .accessibilityLabel("\(pin.name) Finder 창").accessibilityHint(help)
+        }.help(help)
     }
 }
 
