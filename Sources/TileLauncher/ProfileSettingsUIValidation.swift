@@ -6,6 +6,7 @@ import SwiftUI
 /// Exercises the real window-local editor and views with synthetic settings.
 /// No live Focus query, user defaults, Dock read, permission request or app launch.
 enum ProfileSettingsUIValidation {
+    /// AC-029 AC-032 — Finder preferences in a non-active profile, including Save and Cancel.
     @MainActor static func verify(to directory: URL) async throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let suite = "dev.cola16.TileLauncher.preview.profile-settings." + UUID().uuidString
@@ -168,6 +169,31 @@ enum ProfileSettingsUIValidation {
         try check(editor.registered.items(profileID: "default") == beforeDock
                   && source.items(profileID: "default") == beforeDock, "Explicit Dock undo changed another profile or live settings")
         editor.cancel(.registered)
+
+        // AC-029: edit a non-active profile through the real draft, then reload it.
+        let trash = PinnedItem(kind: .trash, path: "/Synthetic/.Trash", bundleID: nil, name: "휴지통")
+        var overlay = first
+        overlay.setOpenMode(.overlay)
+        editor.registered.setItems([second, overlay, trash], profileID: "work")
+        editor.registered.setFinderWindowMode(.newWindow, for: second.id, profileID: "work")
+        try check(editor.hasChanges(.registered) && source.items(profileID: "work") == [second],
+                  "Finder window choice leaked before saving")
+        editor.cancel(.registered)
+        try check(editor.registered.items(profileID: "work") == [second], "Cancel kept a Finder mode draft")
+        editor.registered.setItems([second, overlay, trash], profileID: "work")
+        for pin in [second, trash] {
+            editor.registered.setFinderWindowMode(.newWindow, for: pin.id, profileID: "work")
+        }
+        editor.save(.registered)
+        let reloaded = SettingsStore(defaults: defaults)
+        try check(reloaded.items(profileID: "work").map(\.finderWindowMode) == [.newWindow, .reuse, .newWindow]
+                  && reloaded.items(profileID: "default") == beforeDock,
+                  "Saved Finder modes did not stay in the edited profile")
+        editor.registered.setFinderWindowMode(.newWindow, for: overlay.id, profileID: "work")
+        try check(editor.hasChanges(.registered), "Changing only the Finder mode must enable Save")
+        editor.cancel(.registered)
+        try check(editor.registered.items(profileID: "work")[1].finderWindowMode == .reuse,
+                  "Cancelling only a Finder window choice did not restore it")
 
         // Actual production views render in a never-shown native host. These
         // synthetic defaults have no live sync/menu/permission callbacks.

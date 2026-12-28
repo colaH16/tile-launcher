@@ -286,7 +286,6 @@ def prepare(args):
     plist = bundle / 'Contents/Info.plist'
     info = plistlib.loads(plist.read_bytes())
     info.update(CFBundleShortVersionString=cfg['version'], CFBundleVersion=cfg['build'], TileLauncherSourceRevision=revision)
-    info['NSAppleEventsUsageDescription'] = 'Finder의 통합 휴지통을 열기 위해 사용합니다.'
     plist.write_bytes(plistlib.dumps(info))
     run(['/usr/bin/xattr', '-cr', bundle])
     run(['/usr/bin/codesign', '--force', '--sign', '-', bundle])

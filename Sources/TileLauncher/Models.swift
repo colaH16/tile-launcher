@@ -495,6 +495,12 @@ final class SettingsStore: ObservableObject {
         items[index].setOpenMode(mode)
         setItems(items, profileID: profileID)
     }
+    func setFinderWindowMode(_ mode: FinderWindowMode, for id: PinnedItem.ID, profileID: String) {
+        var items = items(profileID: profileID)
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index].setFinderWindowMode(mode)
+        setItems(items, profileID: profileID)
+    }
     func importDock() { importDock(profileID: activeProfile.id) }
     func importDock(profileID: String) {
         guard !importingDock, dockImportPreview == nil, profile(id: profileID) != nil else { return }
