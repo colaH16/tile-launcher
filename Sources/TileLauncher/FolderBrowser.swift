@@ -11,14 +11,14 @@ final class FolderBrowser: ObservableObject {
     @Published var sort: FolderSort = .added { didSet { sortEntries() } }
     @Published var rootName = ""
     // Keep the originating pin's policy even when navigating into a subfolder.
-    private(set) var finderWindowMode: FinderWindowMode = .reuse
+    private(set) var originatingPin: PinnedItem?
     var current: URL? { path.last }
     private let queue = DispatchQueue(label: "TileLauncher.folders", qos: .userInitiated)
     private var request = UUID()
 
     func open(_ pin: PinnedItem) {
         guard pin.opensInOverlay else { return }
-        finderWindowMode = pin.finderWindowMode
+        originatingPin = pin
         rootName = pin.name
         path = [pin.url]
         refresh()
@@ -31,7 +31,7 @@ final class FolderBrowser: ObservableObject {
     func close() {
         request = UUID()
         path = []; entries = []; error = nil; loading = false
-        finderWindowMode = .reuse
+        originatingPin = nil
     }
     func refresh() {
         guard let url = current else { return }

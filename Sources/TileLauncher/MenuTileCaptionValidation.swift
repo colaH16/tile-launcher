@@ -145,7 +145,7 @@ enum MenuTileCaptionValidation {
                 presentation: fixture.presentation, launches: launches, selectApp: { _ in }, selectPin: { _ in },
                 selectMenu: { _, _, _ in actions += 1 }, selectOptionMenu: { _, _, _ in actions += 1 },
                 changeProfile: { _ in }, cycleProfile: { _ in }, selectWindow: { _ in }, openURL: { _ in },
-                openInFinder: { _ in }, openTrash: {}, showSettings: { _ in }, requestPermission: {}, pinOverlay: {},
+                openInFinder: { _ in }, showSettings: { _ in }, requestPermission: {}, pinOverlay: {},
                 menuAppearance: appearance, startTileLabels: labels, dismiss: {})
         }
         for (label, scale, unit) in [("regular", CGFloat(1), CGFloat(104)),

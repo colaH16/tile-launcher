@@ -38,7 +38,7 @@ import DeckCore
             let view = DeckView(content: fixture.content, settings: fixture.settings, browser: fixture.browser,
                 presentation: fixture.presentation, selectApp: { _ in }, selectPin: { _ in }, selectMenu: { _, _, _ in },
                 changeProfile: { _ in }, cycleProfile: { _ in }, selectWindow: { _ in }, openURL: { _ in },
-                openInFinder: { _ in }, openTrash: {}, showSettings: { _ in }, requestPermission: {}, pinOverlay: {},
+                openInFinder: { _ in }, showSettings: { _ in }, requestPermission: {}, pinOverlay: {},
                 backdropTint: tint, dismiss: { NSApp.terminate(nil) })
                 .overlay(alignment: .bottom) {
                     Text(label).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)

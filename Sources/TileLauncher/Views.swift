@@ -174,7 +174,6 @@ struct DeckView: View {
     let selectWindow: (WindowItem) -> Void
     let openURL: (URL) -> Void
     let openInFinder: (URL) -> Void
-    let openTrash: () -> Void
     let showSettings: (SettingsDestination) -> Void
     let requestPermission: () -> Void
     let pinOverlay: () -> Void

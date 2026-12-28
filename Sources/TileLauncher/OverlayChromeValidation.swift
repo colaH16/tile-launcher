@@ -36,7 +36,7 @@ enum OverlayChromeValidation {
         let view = DeckView(content: fixture.content, settings: fixture.settings, browser: fixture.browser,
             presentation: fixture.presentation, selectApp: { _ in }, selectPin: { _ in }, selectMenu: { _, _, _ in },
             changeProfile: { _ in }, cycleProfile: { _ in }, selectWindow: { _ in }, openURL: { _ in },
-            openInFinder: { _ in }, openTrash: {}, showSettings: { _ in }, requestPermission: {}, pinOverlay: {}, dismiss: {})
+            openInFinder: { _ in }, showSettings: { _ in }, requestPermission: {}, pinOverlay: {}, dismiss: {})
             .frame(width: layout.frame.width, height: layout.frame.height)
             .background(Color(nsColor: .windowBackgroundColor))
             .clipShape(RoundedRectangle(cornerRadius: DeckSurfaceView.cornerRadius, style: .continuous))
@@ -46,7 +46,7 @@ enum OverlayChromeValidation {
         let glyphs = DeckView(content: fixture.content, settings: fixture.settings, browser: fixture.browser,
             presentation: fixture.presentation, selectApp: { _ in }, selectPin: { _ in }, selectMenu: { _, _, _ in },
             changeProfile: { _ in }, cycleProfile: { _ in }, selectWindow: { _ in }, openURL: { _ in },
-            openInFinder: { _ in }, openTrash: {}, showSettings: { _ in }, requestPermission: {}, pinOverlay: {}, dismiss: {})
+            openInFinder: { _ in }, showSettings: { _ in }, requestPermission: {}, pinOverlay: {}, dismiss: {})
             .frame(width: layout.frame.width, height: layout.frame.height)
             .background(Color(nsColor: .windowBackgroundColor))
             .clipShape(RoundedRectangle(cornerRadius: DeckSurfaceView.cornerRadius, style: .continuous))

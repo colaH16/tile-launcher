@@ -191,6 +191,8 @@ final class SettingsStore: ObservableObject {
     @Published var defaultProfileID: String { didSet { save() } }
     @Published var manualProfileID: String { didSet { save() } }
     @Published var followFocus: Bool { didSet { save() } }
+    /// AC-034 — Used by every profile's folders and Trash without their own choice. Local to this Mac.
+    @Published var finderWindowDefault: FinderWindowMode { didSet { save() } }
     @Published var focusProfileID: String?
     @Published var numberShortcuts: NumberShortcutAssignment { didSet { save() } }
     @Published var commands: [MenuCommand] { didSet { save() } }
@@ -376,6 +378,7 @@ final class SettingsStore: ObservableObject {
         defaultProfileID = catalog.defaultProfileID
         manualProfileID = catalog.manualProfileID
         followFocus = defaults.object(forKey: "followFocus") as? Bool ?? true
+        finderWindowDefault = defaults.string(forKey: "finderWindowDefault").flatMap(FinderWindowMode.init(rawValue:)) ?? .reuse
         numberShortcuts = defaults.string(forKey: "numberShortcuts").flatMap(NumberShortcutAssignment.init(rawValue:)) ?? .registeredFirst
         commands = defaults.data(forKey: "menuCommands").flatMap { try? JSONDecoder().decode([MenuCommand].self, from: $0) } ?? []
         menuHistory = MenuHistoryPreferences.restore(defaults.data(forKey: "menuHistoryPreferences"))
@@ -398,6 +401,7 @@ final class SettingsStore: ObservableObject {
         copy.unavailableMenus = unavailableMenus; copy.sharedMenus = sharedMenus
         copy.profiles = profiles; copy.defaultProfileID = defaultProfileID
         copy.manualProfileID = manualProfileID; copy.followFocus = followFocus
+        copy.finderWindowDefault = finderWindowDefault
         copy.focusProfileID = focusProfileID; copy.numberShortcuts = numberShortcuts
         copy.commands = commands; copy.menuHistory = menuHistory; copy.menuCapture = menuCapture
         copy.menuRecentDaysInput = String(menuHistory.recentDays)
@@ -429,6 +433,7 @@ final class SettingsStore: ObservableObject {
         defaults.set(defaultProfileID, forKey: "defaultProfileID")
         defaults.set(manualProfileID, forKey: "manualProfileID")
         defaults.set(followFocus, forKey: "followFocus")
+        defaults.set(finderWindowDefault.rawValue, forKey: "finderWindowDefault")
         defaults.set(numberShortcuts.rawValue, forKey: "numberShortcuts")
         defaults.set(automatic, forKey: "automaticWindowCount")
         defaults.set(optionTriggerEnabled, forKey: "optionTriggerEnabled")
@@ -495,7 +500,8 @@ final class SettingsStore: ObservableObject {
         items[index].setOpenMode(mode)
         setItems(items, profileID: profileID)
     }
-    func setFinderWindowMode(_ mode: FinderWindowMode, for id: PinnedItem.ID, profileID: String) {
+    /// `nil` makes the item follow `finderWindowDefault` again.
+    func setFinderWindowMode(_ mode: FinderWindowMode?, for id: PinnedItem.ID, profileID: String) {
         var items = items(profileID: profileID)
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         items[index].setFinderWindowMode(mode)

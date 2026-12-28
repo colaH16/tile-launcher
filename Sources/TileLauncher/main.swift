@@ -560,7 +560,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                             selectWindow: { [weak self] in self?.select(window: $0) },
                             openURL: { [weak self] in self?.select(url: $0) },
                             openInFinder: { [weak self] in self?.openBrowsedFolder($0, from: folderBrowser) },
-                            openTrash: { [weak self] in self?.selectFinderPlace(folder: nil, mode: .reuse) },
                             showSettings: { [weak self] destination in self?.showSettings(destination, context: content.snapshot.context) },
                             requestPermission: { [weak self] in self?.performImmediately(.leave) { self?.requestPermission() } },
                             pinOverlay: { [weak self] in self?.pinOverlay() },
@@ -935,7 +934,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         print("AppDelegate: runs keep a held overlay and close a pinned one, Finder places close both, windowless quits keep both; nothing waits for the Option release. No real apps launched or terminated.")
     }
-    /// AC-003 AC-005 AC-011 AC-030 AC-031 AC-032 — The real ⌥+number path (selectNumber → select → performImmediately) on an
+    /// AC-003 AC-005 AC-011 AC-030 AC-031 AC-032 AC-034 AC-036 — The real ⌥+number path (selectNumber → select → performImmediately) on an
     /// offscreen panel with fixture content. interceptRun counts each run instead
     /// of launching an app or focusing a window; Option is synthetic flagsChanged.
     func verifyNumberExecutionForPreview(content: OverlayContent) throws {
@@ -1032,12 +1031,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         var places: [(URL?, FinderWindowMode)] = []
         interceptFinder = { places.append(($0, $1)) }
         let original = content.snapshot
-        defer { interceptFinder = nil; content.snapshot = original }
-        for mode in FinderWindowMode.allCases {
+        let initialDefault = settings.finderWindowDefault
+        defer {
+            interceptFinder = nil
+            content.snapshot = original
+            settings.finderWindowDefault = initialDefault
+        }
+        // Each explicit choice must also win when it differs from the Mac default.
+        let choices: [(FinderWindowMode, FinderWindowMode?, FinderWindowMode)] = [
+            (.reuse, nil, .reuse), (.newWindow, nil, .newWindow),
+            (.reuse, .newWindow, .newWindow), (.newWindow, .reuse, .reuse)
+        ]
+        for (defaultMode, choice, mode) in choices {
+            settings.finderWindowDefault = defaultMode
             let folder = PinnedItem(kind: .folder, path: "/Preview/Downloads", bundleID: nil,
-                                    name: "Downloads", openMode: .finder, finderWindowMode: mode)
+                                    name: "Downloads", openMode: .finder, finderWindowMode: choice)
             let trash = PinnedItem(kind: .trash, path: "/Preview/.Trash", bundleID: nil,
-                                   name: "Trash", finderWindowMode: mode)
+                                   name: "Trash", finderWindowMode: choice)
             content.snapshot = OverlaySnapshot(context: nil, contextWindowTitle: nil, apps: [], windows: [],
                 layout: original.layout, permission: false, pins: [folder, trash], profileID: original.profileID,
                 profileName: original.profileName, shortcuts: original.shortcuts, commands: [])
@@ -1063,10 +1073,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             browsing.path.append(child)
             openBrowsedFolder(child, from: browsing)
             try release()
-            try check(!window.isVisible && browsing.current == nil && places.count == 1
+            try check(!window.isVisible && browsing.current == nil && browsing.originatingPin == nil && places.count == 1
                       && places[0].0 == child && places[0].1 == mode, "Lost subfolder or originating pin mode")
         }
-        print("Finder routing: click, number, unified Trash, overlay child and dismissal passed. No Finder events sent.")
+        print("Finder routing: Mac default and explicit overrides, click, number, unified Trash, overlay child and dismissal passed. No Finder events sent.")
         print("AppDelegate numbers: ⌥+number runs at the press through selectNumber, held stays open, pinned and ⌥X close, release never reruns, quick reopen survives a run and a late Space notification, early feedback clear refreshes. Runs were intercepted; no app launched or window focused.")
     }
     /// AC-023 AC-024 AC-025 AC-027 AC-028 — The production registered-app route
@@ -1445,7 +1455,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
     private func select(pin: PinnedItem) {
-        if pin.kind == .trash { selectFinderPlace(folder: nil, mode: pin.finderWindowMode) }
+        if pin.kind == .trash { selectFinderPlace(folder: nil, from: pin) }
         else if pin.kind == .app { selectRegisteredApp(pin) }
         else if pin.opensInOverlay {
             // Not a run, but still a new selection (AC-028). While a folder is
@@ -1455,7 +1465,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             clearKeyboardFeedback()
             browser?.open(pin)
         }
-        else { selectFinderPlace(folder: pin.url, mode: pin.finderWindowMode) }
+        else { selectFinderPlace(folder: pin.url, from: pin) }
     }
     private func select(menu: MenuCommand, context: AppItem?, window: WindowItem?, option: Bool = false) {
         guard !option || menu.optionCommand() != nil else { return }
@@ -1641,12 +1651,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         alert.runModal()
     }
     private func openBrowsedFolder(_ url: URL, from source: FolderBrowser) {
-        guard source === browser, source.current == url else { return }
-        selectFinderPlace(folder: url, mode: source.finderWindowMode)
+        guard source === browser, source.current == url, let pin = source.originatingPin else { return }
+        selectFinderPlace(folder: url, from: pin)
     }
     /// Capture the target and mode before .leave closes and resets the folder browser.
     /// nil denotes Finder's unified Trash, never an individual volume's .Trash directory.
-    private func selectFinderPlace(folder: URL?, mode: FinderWindowMode) {
+    private func selectFinderPlace(folder: URL?, from pin: PinnedItem) {
+        let mode = pin.resolvedFinderWindowMode(defaultMode: settings.finderWindowDefault)
         performImmediately(.leave) { [weak self] in
             #if TILE_LAUNCHER_DIAGNOSTICS
             if let interceptFinder = self?.interceptFinder {

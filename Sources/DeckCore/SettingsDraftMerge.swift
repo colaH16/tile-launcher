@@ -132,19 +132,24 @@ public struct RegisteredSettingsDraft: Equatable {
     public var defaultProfileID: String
     public var manualProfileID: String
     public var followsFocus: Bool
+    /// One value for this Mac, shared by every profile.
+    public var finderWindowDefault: FinderWindowMode
     /// Compatibility for older fixture/callers: selection meant the persisted
     /// manual role, never the settings window's current editing target.
     public var selectedID: String {
         get { manualProfileID }
         set { manualProfileID = newValue }
     }
-    public init(profiles: [LauncherProfile], defaultProfileID: String, manualProfileID: String, followsFocus: Bool) {
+    public init(profiles: [LauncherProfile], defaultProfileID: String, manualProfileID: String, followsFocus: Bool,
+                finderWindowDefault: FinderWindowMode = .reuse) {
         self.profiles = profiles; self.defaultProfileID = defaultProfileID
         self.manualProfileID = manualProfileID; self.followsFocus = followsFocus
+        self.finderWindowDefault = finderWindowDefault
     }
-    public init(profiles: [LauncherProfile], selectedID: String, followsFocus: Bool) {
+    public init(profiles: [LauncherProfile], selectedID: String, followsFocus: Bool,
+                finderWindowDefault: FinderWindowMode = .reuse) {
         self.init(profiles: profiles, defaultProfileID: profiles.first(where: { $0.id == "default" })?.id ?? profiles.first?.id ?? "default",
-                  manualProfileID: selectedID, followsFocus: followsFocus)
+                  manualProfileID: selectedID, followsFocus: followsFocus, finderWindowDefault: finderWindowDefault)
     }
     public func rebased(from before: Self, onto latest: Self) throws -> Self {
         let old = Dictionary(before.profiles.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -184,6 +189,7 @@ public struct RegisteredSettingsDraft: Equatable {
             throw SettingsDraftConflict.profile("기본 또는 수동 프로필")
         }
         return Self(profiles: merged, defaultProfileID: defaultID, manualProfileID: manualID,
-                    followsFocus: SettingsDraftMerge.field(before.followsFocus, followsFocus, latest.followsFocus))
+                    followsFocus: SettingsDraftMerge.field(before.followsFocus, followsFocus, latest.followsFocus),
+                    finderWindowDefault: SettingsDraftMerge.field(before.finderWindowDefault, finderWindowDefault, latest.finderWindowDefault))
     }
 }
